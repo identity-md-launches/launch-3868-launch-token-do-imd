@@ -1,0 +1,43 @@
+{
+  "bytecodeHash": "none",
+  "bytecodes": {
+    "creation": {
+      "bytes": 2648,
+      "sha256": "b94c21d1a94a9c3f1a07d2c46e1805b7aae99d6d2938f36f0efe9cdf6b8fe4b4"
+    },
+    "runtime": {
+      "bytes": 1752,
+      "sha256": "5864f978f3d3a71da1cf15b5473c698c4997a436fe56b29e5f44edcfe01c4485"
+    }
+  },
+  "compiler": "0.8.26+commit.8a97fa7a",
+  "constructorArguments": [],
+  "contract": "src/DoItForIMD.sol:DoItForIMD",
+  "deployedAddress": null,
+  "deploymentTransaction": null,
+  "evmVersion": "cancun",
+  "exportSha256": {
+    "DoItForIMD.abi.json": "470a0ff3a68cf34f83ea0fb349a097c292292ab2265eb3bdd1c76727bff1fc85",
+    "DoItForIMD.creation.hex": "c2633f3c6b5815a9ebd35c4ddd840eed612d0e99b5653c5841bdfecc5951842c",
+    "DoItForIMD.runtime.hex": "c58e2d9814cd8fede1e12201c9c3c616deb8f25af29f1684d22f7d59ee3b3533"
+  },
+  "optimizer": {
+    "enabled": true,
+    "runs": 200
+  },
+  "sourceSha256": {
+    "dependencies.lock.json": "f02f264eacee4cccb76bbc01296025e07cbbd810e30ee4de5885eee4d7b0d836",
+    "foundry.toml": "ea6105f1f194e807118355180bf10498f40414123df7958fc64061be56bc663e",
+    "remappings.txt": "d8d78efc303b3d32915aff6e35ed9c36fbd6bdd5787c54613d87a68996004acb",
+    "src/DoItForIMD.sol": "6acdb4bbbf3984118d65cf3e8cf602c563238a19e4980bc62634d7ba7a003e60"
+  },
+  "status": "Build output only; deployment belongs to the IdentityMD launch process.",
+  "targetChainId": 1,
+  "token": {
+    "decimals": 18,
+    "name": "Do It For IMD",
+    "symbol": "DOITFORIMD",
+    "totalSupply": "1000000000000000000000000000"
+  },
+  "viaIR": false
+}
