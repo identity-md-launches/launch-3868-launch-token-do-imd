@@ -1,0 +1,23 @@
+{
+  "kind": "custom_token",
+  "token": {
+    "contract": "DoItForIMD",
+    "name": "Do It For IMD",
+    "symbol": "DOITFORIMD",
+    "decimals": 18,
+    "constructorArgs": [],
+    "totalSupply": "1000000000000000000000000000"
+  },
+  "contracts": [],
+  "pool": {
+    "pairedCurrency": "0x61aaf8a992a3143e2b0c9cb0030b9fe702854a25",
+    "fee": 12500,
+    "tickSpacing": 60,
+    "initialPrice": "79228162514264337593543950336"
+  },
+  "economics": {
+    "poolBps": 9000,
+    "initialMarketCapWei": "20000000000000000000000"
+  },
+  "notes": "Do It For IMD (DOITFORIMD) is the token of the arcade https://do-it-for-imd.swarmderby.workers.dev, whose games are built by the IMD swarm. Launch on Ethereum mainnet. The only contract in the accepted tree is src/DoItForIMD.sol:DoItForIMD, a plain ERC-20 inheriting the vendored OpenZeppelin ERC20 (v5.0.2) unmodified, compiled with Solidity 0.8.26, evm_version cancun, optimizer 200 runs, bytecode_hash none. Its constructor takes no arguments, so token.constructorArgs is empty and none of the launch placeholders is used; it sets the name and symbol and calls _mint(msg.sender, INITIAL_SUPPLY) once, with INITIAL_SUPPLY = 1,000,000,000 * 10^18 = 1000000000000000000000000000 minor units, which is token.totalSupply. decimals() is the ERC20 default, 18. msg.sender at construction is the launch factory, which receives the whole supply and pays all of it out. The token has no owner, no roles, no mint or burn entry point after construction, no pause, no freeze, no blacklist, no seizure, no transfer fee, no rebasing, no transfer limits or exemptions, no hooks or callbacks, no proxy, no upgrade path and no DELEGATECALL or SELFDESTRUCT; transfers and allowances move exact amounts for every address, the factory, the pool manager and the distributor included, so the token needs no exemption for the launch flows. There are no application contracts (contracts is empty) and no initialization calls. The pool pairs the token with imdUSD, the 18-decimal ERC-20 at 0x61aaf8a992a3143e2b0c9cb0030b9fe702854a25, with fee 12500 (1.25%, a pool trading fee, not a token transfer fee) and tick spacing 60. pool.initialPrice is provenance only (sqrtPriceX96 of one to one); the deployer derives the opening price from economics.initialMarketCapWei (20,000 imdUSD for the whole supply), totalSupply and the token's address. economics is the requester's, copied verbatim: 9000 bps of the supply seed the single-sided pool, and there is no requester remainder."
+}
