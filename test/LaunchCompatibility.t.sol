@@ -22,6 +22,7 @@ contract LaunchCompatibilityTest is Test {
     address internal trader = makeAddr("trader");
 
     function setUp() public {
+        vm.chainId(1);
         factory = new TokenFactoryFixture();
         token = factory.deploy(bytes32(uint256(1)));
     }
@@ -82,6 +83,40 @@ contract LaunchCompatibilityTest is Test {
         assertEq(token.balanceOf(claimant), 1 ether);
     }
 
+    function testFuzz_SplitClaimsAndDelegatedSaleDeliverEveryUnit(uint256 rawClaim) public {
+        uint256 swarm = SUPPLY / 10;
+        uint256 claim = bound(rawClaim, 1, swarm - 1);
+        vm.startPrank(address(factory));
+        assertTrue(token.transfer(distributor, swarm));
+        assertTrue(token.transfer(poolManager, SUPPLY - swarm));
+        vm.stopPrank();
+
+        vm.startPrank(distributor);
+        assertTrue(token.transfer(claimant, claim));
+        assertTrue(token.transfer(trader, swarm - claim));
+        vm.stopPrank();
+        assertEq(token.balanceOf(distributor), 0);
+        assertEq(token.balanceOf(claimant), claim);
+        assertEq(token.balanceOf(trader), swarm - claim);
+
+        // Only the token leg is modeled. Both the spender and the pool already hold tokens.
+        vm.prank(claimant);
+        assertTrue(token.approve(trader, claim));
+        vm.prank(trader);
+        assertTrue(token.transferFrom(claimant, poolManager, claim));
+        assertEq(token.allowance(claimant, trader), 0);
+        assertEq(token.balanceOf(claimant), 0);
+        assertEq(token.balanceOf(poolManager), SUPPLY - swarm + claim);
+        assertEq(token.balanceOf(trader), swarm - claim);
+
+        vm.prank(poolManager);
+        assertTrue(token.transfer(trader, claim));
+        assertEq(token.balanceOf(trader), swarm);
+        assertEq(token.balanceOf(poolManager), SUPPLY - swarm);
+        assertEq(token.balanceOf(address(factory)), 0);
+        assertEq(token.totalSupply(), SUPPLY);
+    }
+
     function test_AdminMintBurnFreezeAndUpgradeCallsAllRevert() public {
         vm.prank(address(factory));
         assertTrue(token.transfer(claimant, 10 ether));
@@ -137,6 +172,47 @@ contract LaunchCompatibilityTest is Test {
         vm.prank(claimant);
         assertTrue(token.transfer(trader, 10 ether));
         assertEq(token.balanceOf(trader), 10 ether);
+    }
+
+    function test_FundedFactoryCannotReconfigureTokenOrBurnApprovedFunds() public {
+        uint256 payment = 10 ether + 1;
+        vm.startPrank(address(factory));
+        assertTrue(token.transfer(claimant, payment));
+        assertTrue(token.transfer(address(token), 1));
+        vm.stopPrank();
+        vm.prank(claimant);
+        assertTrue(token.approve(address(factory), payment));
+
+        // Use valid arguments, including dynamic offsets and small fees, so a decoding
+        // failure or an out-of-range amount cannot hide an administrative entry point.
+        bytes[13] memory calls = [
+            abi.encodeWithSignature("mint(uint256)", 1),
+            abi.encodeWithSignature("issue(uint256)", 1),
+            abi.encodeWithSignature("burn(uint256)", 1),
+            abi.encodeWithSignature("burnFrom(address,uint256)", claimant, 1),
+            abi.encodeWithSignature("grantRole(bytes32,address)", keccak256("MINTER_ROLE"), trader),
+            abi.encodeWithSignature("upgradeToAndCall(address,bytes)", address(factory), bytes("")),
+            abi.encodeWithSignature("setTransfersEnabled(bool)", false),
+            abi.encodeWithSignature("setFee(uint256)", 1),
+            abi.encodeWithSignature("setTax(uint256)", 1),
+            abi.encodeWithSignature("setTransferFee(uint256)", 1),
+            abi.encodeWithSignature("setName(string)", "Changed"),
+            abi.encodeWithSignature("setSymbol(string)", "NEW"),
+            abi.encodeWithSignature("rescueTokens(address,address,uint256)", address(token), trader, 1)
+        ];
+        vm.startPrank(address(factory));
+        for (uint256 i; i < calls.length; ++i) {
+            (bool ok,) = address(token).call(calls[i]);
+            assertFalse(ok, vm.toString(calls[i]));
+        }
+        assertEq(token.allowance(claimant, address(factory)), payment);
+        assertTrue(token.transferFrom(claimant, trader, payment));
+        vm.stopPrank();
+        assertEq(token.balanceOf(claimant), 0);
+        assertEq(token.balanceOf(trader), payment);
+        assertEq(token.balanceOf(address(token)), 1);
+        assertEq(token.allowance(claimant, address(factory)), 0);
+        assertEq(token.totalSupply(), SUPPLY);
     }
 
     function test_TimeAndBlockChangesDoNotUnlockMintOrRestrictTransfers() public {

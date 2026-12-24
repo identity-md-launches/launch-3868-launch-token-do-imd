@@ -270,6 +270,25 @@ contract DoItForIMDTest is Test {
         assertEq(token.balanceOf(address(this)), SUPPLY);
     }
 
+    function test_ZeroCallerCannotMintByTransferOrCreateAnAllowance() public {
+        vm.expectRevert(abi.encodeWithSelector(IERC20Errors.ERC20InvalidSender.selector, address(0)));
+        vm.prank(address(0));
+        token.transfer(alice, 1);
+        vm.expectRevert(abi.encodeWithSelector(IERC20Errors.ERC20InvalidApprover.selector, address(0)));
+        vm.prank(address(0));
+        token.approve(spender, 1);
+
+        vm.expectRevert(
+            abi.encodeWithSelector(IERC20Errors.ERC20InsufficientAllowance.selector, spender, 0, 1)
+        );
+        vm.prank(spender);
+        token.transferFrom(address(0), alice, 1);
+        assertEq(token.allowance(address(0), spender), 0);
+        assertEq(token.balanceOf(alice), 0);
+        assertEq(token.balanceOf(address(0)), 0);
+        assertEq(token.totalSupply(), SUPPLY);
+    }
+
     function test_RevertOnTransferFromZeroSender() public {
         // Even a zero-value transfer cannot turn the zero address into a mint source.
         vm.expectRevert(abi.encodeWithSelector(IERC20Errors.ERC20InvalidApprover.selector, address(0)));

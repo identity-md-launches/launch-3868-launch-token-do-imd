@@ -2,6 +2,7 @@
 pragma solidity 0.8.26;
 
 import {Test} from "forge-std/Test.sol";
+import {IERC20Errors} from "@openzeppelin/contracts/interfaces/draft-IERC6093.sol";
 import {DoItForIMD} from "../src/DoItForIMD.sol";
 
 /// @dev Independent ledger model across bounded actors; every transfer destination is tracked.
@@ -31,7 +32,7 @@ contract TokenHandler is Test {
         modelBalance[to] += amount;
     }
 
-    function approve(uint256 ownerSeed, uint256 spenderSeed, uint256 amount) external {
+    function approve(uint256 ownerSeed, uint256 spenderSeed, uint256 amount) public {
         address owner = _actor(ownerSeed);
         address spender = _actor(spenderSeed);
         vm.prank(owner);
@@ -39,9 +40,7 @@ contract TokenHandler is Test {
         modelAllowance[owner][spender] = amount;
     }
 
-    function transferFrom(uint256 ownerSeed, uint256 spenderSeed, uint256 toSeed, uint256 rawAmount)
-        external
-    {
+    function transferFrom(uint256 ownerSeed, uint256 spenderSeed, uint256 toSeed, uint256 rawAmount) public {
         address owner = _actor(ownerSeed);
         address spender = _actor(spenderSeed);
         address to = _actor(toSeed);
@@ -59,6 +58,13 @@ contract TokenHandler is Test {
             modelBalance[owner] -= amount;
             modelBalance[to] += amount;
             if (approved != type(uint256).max) modelAllowance[owner][spender] -= amount;
+        } else {
+            assertEq(
+                result,
+                abi.encodeWithSelector(
+                    IERC20Errors.ERC20InsufficientAllowance.selector, spender, approved, amount
+                )
+            );
         }
     }
 
@@ -67,9 +73,41 @@ contract TokenHandler is Test {
         address to = _actor(toSeed);
         uint256 balance = modelBalance[from];
         uint256 amount = balance + bound(rawExcess, 1, type(uint256).max - balance);
+        vm.expectRevert(
+            abi.encodeWithSelector(IERC20Errors.ERC20InsufficientBalance.selector, from, balance, amount)
+        );
         vm.prank(from);
-        (bool ok,) = address(token).call(abi.encodeCall(token.transfer, (to, amount)));
-        assertFalse(ok, "an unbacked transfer succeeded");
+        token.transfer(to, amount);
+    }
+
+    /// @dev Give a spender enough authority to exceed the balance by one. The failed pull
+    /// must leave the entire grant available for an immediate full-balance transfer.
+    function approvedOverdraft(uint256 ownerSeed, uint256 spenderSeed, uint256 toSeed, uint8 mode) external {
+        uint256 index = ownerSeed % actors.length;
+        // At least one actor holds funds. Start at a random actor and find a nonempty account.
+        for (uint256 i; i < actors.length; ++i) {
+            if (modelBalance[actors[index]] != 0) break;
+            index = (index + 1) % actors.length;
+        }
+        address owner = actors[index];
+        address spender = _actor(spenderSeed);
+        address to = _actor(toSeed);
+        uint256 balance = modelBalance[owner];
+        uint256[3] memory limits = [balance + 1, type(uint256).max - 1, type(uint256).max];
+        uint256 limit = limits[mode % limits.length];
+        approve(index, spenderSeed, limit);
+
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                IERC20Errors.ERC20InsufficientBalance.selector, owner, balance, balance + 1
+            )
+        );
+        vm.prank(spender);
+        token.transferFrom(owner, to, balance + 1);
+        assertEq(token.allowance(owner, spender), limit, "failed pull consumed allowance");
+        assertEq(token.balanceOf(owner), balance);
+        assertEq(token.balanceOf(to), modelBalance[to]);
+        transferFrom(index, spenderSeed, toSeed, balance);
     }
 
     function _actor(uint256 seed) internal view returns (address) {
@@ -77,6 +115,7 @@ contract TokenHandler is Test {
     }
 }
 
+/// forge-config: default.invariant.runs = 256
 contract DoItForIMDInvariantTest is Test {
     TokenHandler internal handler;
     DoItForIMD internal token;
@@ -84,13 +123,21 @@ contract DoItForIMDInvariantTest is Test {
     function setUp() public {
         handler = new TokenHandler();
         token = handler.token();
-        bytes4[] memory selectors = new bytes4[](4);
+        bytes4[] memory selectors = new bytes4[](5);
         selectors[0] = TokenHandler.transfer.selector;
         selectors[1] = TokenHandler.approve.selector;
         selectors[2] = TokenHandler.transferFrom.selector;
         selectors[3] = TokenHandler.overspend.selector;
+        selectors[4] = TokenHandler.approvedOverdraft.selector;
         targetSelector(FuzzSelector({addr: address(handler), selectors: selectors}));
         targetContract(address(handler));
+    }
+
+    function invariant_LaunchMetadataStaysFixed() public view {
+        assertEq(token.name(), "Do It For IMD");
+        assertEq(token.symbol(), "DOITFORIMD");
+        assertEq(token.decimals(), 18);
+        assertEq(token.INITIAL_SUPPLY(), 1_000_000_000 * 1e18);
     }
 
     function invariant_FixedSupplyAndBalancesMatchIndependentLedger() public view {
@@ -116,5 +163,25 @@ contract DoItForIMDInvariantTest is Test {
                 assertEq(token.allowance(owner, spender), handler.modelAllowance(owner, spender));
             }
         }
+    }
+
+    /// @dev After each random sequence every holder can still move their entire balance
+    /// to a fresh recipient and back without a fee, a freeze or an allowance change.
+    function afterInvariant() public {
+        address recipient = makeAddr("round trip recipient");
+        for (uint256 i; i < 4; ++i) {
+            address holder = handler.actors(i);
+            uint256 amount = handler.modelBalance(holder);
+            vm.prank(holder);
+            assertTrue(token.transfer(recipient, amount));
+            assertEq(token.balanceOf(holder), 0);
+            assertEq(token.balanceOf(recipient), amount);
+            vm.prank(recipient);
+            assertTrue(token.transfer(holder, amount));
+            assertEq(token.balanceOf(recipient), 0);
+            assertEq(token.balanceOf(holder), amount);
+        }
+        invariant_FixedSupplyAndBalancesMatchIndependentLedger();
+        invariant_OnlyApprovedSpendingChangesAllowances();
     }
 }
